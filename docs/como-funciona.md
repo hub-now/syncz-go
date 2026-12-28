@@ -210,6 +210,31 @@ A v0.4.3 (25/10/2026, patch aditivo) corrige o `EnviarMidia` pelo REST: a parte 
 `Content-Type` = `EntradaEnvioMidia.MimeType` (como o gRPC já fazia). Sem `MimeType`, segue `application/octet-stream`.
 Antes, áudio `audio/ogg; codecs=opus` chegava ao gateway como octet-stream e virava documento, não nota de voz (PTT).
 
+A v0.5.0 (tag `sdk/v0.5.0` no `sync-zap`, commit de 28/10/2026) traz o voto em enquete nos três transportes:
+`Cliente.VotarEnquete` (REST `POST .../polls/{poll_id}/vote`, gRPC `VotePoll`, e o Dublê guarda o voto e o mostra em
+`ResultadoEnquete`). Os tipos novos são `EntradaVotarEnquete` e `VotoEnquete`. Lista vazia retira o voto; 400, 404 e 409
+viram `ErrInvalido`, `ErrNaoEncontrado` e `ErrConflito`. A mudança é só de acréscimo. Conferido em `sdk/go/polls_voto_test.go`
+e na seção 3.1 acima.
+
+A v0.6.0 (tag `sdk/v0.6.0`, commit de 29/10/2026) acrescenta o pareamento com telefone, os eventos de reconexão e um
+handler de link:
+- `ParearComTelefone` no REST e no Dublê. No gRPC devolve `ErrTransporteNaoSuporta`, porque o `.proto` não tem o campo do telefone.
+- `HandlerReconectar`, com `AssinarReconexao` e `ResolverAssinado`, para o link de reconexão assinado por HMAC.
+- Tipos de evento tipados novos: `PayloadRelinkRequired`, `PayloadConnectionLost`, `PayloadConnectionRestored` e `PayloadConnectLinkOpened`.
+- Conferido em `sdk/go/pareamento_telefone_test.go`, `sdk/go/reconectar_test.go` e `sdk/go/eventos_tipados_test.go`.
+
+A v0.7.0 (tag `sdk/v0.7.0` no `sync-zap`, commit de 24/12/2026) é a maior até agora:
+- `ListarContatos` no REST e no Dublê (com `InjetarContatos` para semear contatos no Dublê). No gRPC devolve `ErrTransporteNaoSuporta`.
+- `ApagarMensagem` e `EditarMensagem` no REST, com os tipos `EntradaApagarMensagem`, `EntradaEditarMensagem` e `ResultadoAcaoMensagem`. No gRPC devolvem `ErrTransporteNaoSuporta`.
+- Erros de rede do SDK deixam de levar a URL: só `esquema://host` aparece na mensagem (`erroDeTransporte`).
+- `HandlerReconectar` grava a causa do 502 no log sem vazar segredo, e o log do whatsmeow passa pelo logger do projeto com `auth=` mascarado.
+- Dependências: Go 1.27.5 e `golang.org/x/net` v0.64.0, para o `govulncheck` ficar limpo.
+- Conferido em `sdk/go/contatos_test.go`, `sdk/go/mensagem_apagar_test.go`, `sdk/go/erro_transporte_test.go` e `sdk/go/reconectar_test.go`.
+
+**Publicação da v0.7.0:** a tag `sdk/v0.7.0` existe no `sync-zap`, mas a v0.7.0 **não foi publicada** em `hub-now/syncz-go`.
+Lá, a última tag é a `v0.6.0`, e o proxy do Go responde 404 para `v0.7.0`. Quem quer a v0.7.0 hoje precisa esperar a
+publicação ou pinar a v0.6.0. Não se usa `go get ...@v0.7.0` enquanto isso não acontecer.
+
 Próxima versão (tarefa 160, spec `empresa-sem-webhook`; ainda sem tag): mudança **aditiva**, nenhum método existente muda.
 `Cliente` ganha `ConsultarEventos` (eventos de todas as instâncias da empresa por `GET /api/v1/events/stream` sem
 `instance_id`, janela `Desde` ou cursor `Apos`, lote de 1000, `Cursor` = a linha `id:` do SSE) e os métodos do webhook da

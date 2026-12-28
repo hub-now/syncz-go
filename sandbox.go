@@ -24,6 +24,8 @@ type SandboxCliente interface {
 	InjetarMidia(urlMidia string, dados []byte)
 	// InjetarEventoEmpresa põe um evento na consulta da empresa (ConsultarEventos) e devolve o cursor dele (empresa.go).
 	InjetarEventoEmpresa(ev Evento) int64
+	// InjetarContatos troca a agenda da instância que ListarContatos lê (contatos.go).
+	InjetarContatos(instanciaID string, cs []Contato)
 }
 
 type sandboxCliente struct {
@@ -49,6 +51,7 @@ type sandboxCliente struct {
 	eventosEmpresa []EventoEmpresa
 	cursorEmpresa  int64
 	webhook        *WebhookEmpresa
+	agendas        map[string][]Contato // agenda por instância (contatos.go)
 	seqWebhook     int
 	proximoErro    error
 	seqMsg         int

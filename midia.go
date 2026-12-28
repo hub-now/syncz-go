@@ -50,11 +50,11 @@ func (c *clienteREST) BaixarMidia(ctx context.Context, urlMidia string) (io.Read
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
-		return nil, fmt.Errorf("syncz: criar requisicao http: %w", err)
+		return nil, fmt.Errorf("syncz: criar requisicao http: %w", erroDeTransporte(err))
 	}
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("syncz: erro de rede: %w", err)
+		return nil, fmt.Errorf("syncz: erro de rede: %w", erroDeTransporte(err))
 	}
 	if resp.StatusCode >= 400 {
 		defer resp.Body.Close()

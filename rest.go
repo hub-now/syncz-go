@@ -91,7 +91,7 @@ func (c *clienteREST) requisicao(ctx context.Context, metodo, path string, corpo
 	u := c.baseURL + path
 	req, err := http.NewRequestWithContext(ctx, metodo, u, bodyReader)
 	if err != nil {
-		return nil, nil, fmt.Errorf("syncz: criar requisicao http: %w", err)
+		return nil, nil, fmt.Errorf("syncz: criar requisicao http: %w", erroDeTransporte(err))
 	}
 
 	req.Header.Set("Authorization", "Bearer "+c.chaveAPI)
@@ -105,7 +105,7 @@ func (c *clienteREST) requisicao(ctx context.Context, metodo, path string, corpo
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, nil, fmt.Errorf("syncz: erro de rede: %w", err)
+		return nil, nil, fmt.Errorf("syncz: erro de rede: %w", erroDeTransporte(err))
 	}
 	defer resp.Body.Close()
 
@@ -469,14 +469,14 @@ func (c *clienteREST) AcompanharPareamento(ctx context.Context, instanciaID stri
 	u := c.baseURL + "/api/v1/instances/" + url.PathEscape(instanciaID) + "/pairing/stream"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
-		return nil, fmt.Errorf("syncz: criar requisicao stream pareamento: %w", err)
+		return nil, fmt.Errorf("syncz: criar requisicao stream pareamento: %w", erroDeTransporte(err))
 	}
 	req.Header.Set("Authorization", "Bearer "+c.chaveAPI)
 	req.Header.Set("Accept", "text/event-stream")
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("syncz: erro de rede: %w", err)
+		return nil, fmt.Errorf("syncz: erro de rede: %w", erroDeTransporte(err))
 	}
 
 	if resp.StatusCode >= 400 {
@@ -572,7 +572,7 @@ func lerStreamPareamento(ctx context.Context, body io.ReadCloser, eventos chan<-
 		}
 		return enviar(ev)
 	}, func(err error) {
-		enviar(EventoPareamento{Err: fmt.Errorf("syncz: stream pareamento: %w", err)})
+		enviar(EventoPareamento{Err: fmt.Errorf("syncz: stream pareamento: %w", erroDeTransporte(err))})
 	})
 }
 
@@ -634,14 +634,14 @@ func (c *clienteREST) AcompanharEventos(ctx context.Context, instanciaID string,
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
-		return nil, fmt.Errorf("syncz: criar requisicao stream eventos: %w", err)
+		return nil, fmt.Errorf("syncz: criar requisicao stream eventos: %w", erroDeTransporte(err))
 	}
 	req.Header.Set("Authorization", "Bearer "+c.chaveAPI)
 	req.Header.Set("Accept", "text/event-stream")
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("syncz: erro de rede: %w", err)
+		return nil, fmt.Errorf("syncz: erro de rede: %w", erroDeTransporte(err))
 	}
 
 	if resp.StatusCode >= 400 {
@@ -678,7 +678,7 @@ func lerStreamEventos(ctx context.Context, body io.ReadCloser, eventos chan<- Ev
 		}
 		return enviar(ev)
 	}, func(err error) {
-		enviar(EventoStream{Err: fmt.Errorf("syncz: stream eventos: %w", err)})
+		enviar(EventoStream{Err: fmt.Errorf("syncz: stream eventos: %w", erroDeTransporte(err))})
 	})
 }
 
@@ -928,7 +928,7 @@ func (c *clienteREST) EnviarMidia(ctx context.Context, e EntradaEnvioMidia) (Rec
 	u := c.baseURL + "/api/v1/instances/" + url.PathEscape(e.InstanciaID) + "/messages"
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, body)
 	if err != nil {
-		return Recibo{}, fmt.Errorf("syncz: criar requisicao midia: %w", err)
+		return Recibo{}, fmt.Errorf("syncz: criar requisicao midia: %w", erroDeTransporte(err))
 	}
 
 	req.Header.Set("Authorization", "Bearer "+c.chaveAPI)
@@ -940,7 +940,7 @@ func (c *clienteREST) EnviarMidia(ctx context.Context, e EntradaEnvioMidia) (Rec
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return Recibo{}, fmt.Errorf("syncz: envio midia rede: %w", err)
+		return Recibo{}, fmt.Errorf("syncz: envio midia rede: %w", erroDeTransporte(err))
 	}
 	defer resp.Body.Close()
 
@@ -1446,7 +1446,7 @@ func (c *clienteREST) AtualizarFotoGrupo(ctx context.Context, e EntradaAtualizar
 	u := c.baseURL + path
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, u, body)
 	if err != nil {
-		return Grupo{}, fmt.Errorf("syncz: criar requisicao foto: %w", err)
+		return Grupo{}, fmt.Errorf("syncz: criar requisicao foto: %w", erroDeTransporte(err))
 	}
 
 	req.Header.Set("Authorization", "Bearer "+c.chaveAPI)
@@ -1455,7 +1455,7 @@ func (c *clienteREST) AtualizarFotoGrupo(ctx context.Context, e EntradaAtualizar
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return Grupo{}, fmt.Errorf("syncz: envio foto rede: %w", err)
+		return Grupo{}, fmt.Errorf("syncz: envio foto rede: %w", erroDeTransporte(err))
 	}
 	defer resp.Body.Close()
 
@@ -1609,7 +1609,7 @@ func (c *clienteREST) AtualizarPolitica(ctx context.Context, instanciaID string,
 	u := c.baseURL + path
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, u, bytes.NewReader(configJSON))
 	if err != nil {
-		return Politica{}, fmt.Errorf("syncz: criar requisicao politica: %w", err)
+		return Politica{}, fmt.Errorf("syncz: criar requisicao politica: %w", erroDeTransporte(err))
 	}
 
 	req.Header.Set("Authorization", "Bearer "+c.chaveAPI)
@@ -1618,7 +1618,7 @@ func (c *clienteREST) AtualizarPolitica(ctx context.Context, instanciaID string,
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return Politica{}, fmt.Errorf("syncz: envio politica rede: %w", err)
+		return Politica{}, fmt.Errorf("syncz: envio politica rede: %w", erroDeTransporte(err))
 	}
 	defer resp.Body.Close()
 

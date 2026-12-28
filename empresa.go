@@ -114,14 +114,14 @@ func (c *clienteREST) ConsultarEventos(ctx context.Context, o OpcoesConsultaEven
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
-		return ConsultaEventos{}, fmt.Errorf("syncz: criar requisicao consulta eventos: %w", err)
+		return ConsultaEventos{}, fmt.Errorf("syncz: criar requisicao consulta eventos: %w", erroDeTransporte(err))
 	}
 	req.Header.Set("Authorization", "Bearer "+c.chaveAPI)
 	req.Header.Set("Accept", "text/event-stream")
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return ConsultaEventos{}, fmt.Errorf("syncz: erro de rede: %w", err)
+		return ConsultaEventos{}, fmt.Errorf("syncz: erro de rede: %w", erroDeTransporte(err))
 	}
 	if resp.StatusCode >= 400 {
 		defer resp.Body.Close()

@@ -777,6 +777,12 @@ type Cliente interface {
 	MarcarLido(ctx context.Context, e EntradaMarcarLido) error
 	DefinirLeituraChat(ctx context.Context, e EntradaDefinirLeituraChat) error
 	VerificarNumeros(ctx context.Context, e EntradaVerificarNumeros) ([]NumeroInfo, error)
+	// ListarContatos busca na agenda do WhatsApp da instância (exige contacts:read; contatos.go).
+	ListarContatos(ctx context.Context, e EntradaListarContatos) ([]Contato, error)
+	// ApagarMensagem apaga a mensagem para todos; EditarMensagem troca o texto de uma mensagem de texto da própria
+	// instância (spec apagar-ou-editar-mensagem; mensagem_apagar.go).
+	ApagarMensagem(ctx context.Context, e EntradaApagarMensagem) (ResultadoAcaoMensagem, error)
+	EditarMensagem(ctx context.Context, e EntradaEditarMensagem) (ResultadoAcaoMensagem, error)
 
 	ObterPolitica(ctx context.Context, instanciaID string) (Politica, error)
 	AtualizarPolitica(ctx context.Context, instanciaID string, configJSON []byte) (Politica, error)

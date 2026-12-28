@@ -5,8 +5,11 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"log/slog"
 	"net/http"
+	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 // prefixoReconexao separa a assinatura do link longo de qualquer outro uso do
@@ -35,12 +38,62 @@ func HandlerReconectar(cli Cliente, resolver func(*http.Request) (instanciaID st
 				http.Error(w, "instancia nao encontrada", http.StatusNotFound)
 				return
 			}
+			logErroReconexao(r, instanciaID, err)
 			http.Error(w, "nao foi possivel gerar o link de reconexao", http.StatusBadGateway)
 			return
 		}
 
 		http.Redirect(w, r, link.URL, http.StatusFound)
 	})
+}
+
+// tamanhoMaxCausa limita a causa no log: o corpo de uma resposta de erro do
+// gateway pode ser grande, e a linha de log precisa continuar legível.
+const tamanhoMaxCausa = 500
+
+// logErroReconexao grava UMA linha de erro (log/slog da biblioteca padrão) com
+// a causa do 502. O caminho vai sem query: o token do link longo vai em `?t=`.
+func logErroReconexao(r *http.Request, instanciaID string, causa error) {
+	texto := mascararSegredos(causa.Error())
+	if len(texto) > tamanhoMaxCausa {
+		corte := tamanhoMaxCausa
+		for !utf8.RuneStart(texto[corte]) {
+			corte--
+		}
+		texto = texto[:corte] + "..."
+	}
+	slog.Error("reconexao.erro_interno",
+		"metodo", r.Method,
+		"caminho", r.URL.Path,
+		"instancia", instanciaID,
+		"causa", texto,
+	)
+}
+
+// Padrões de segredo que podem aparecer no texto de uma causa de erro. Cada um
+// mantém o nome do campo e troca só o valor por ***.
+var (
+	reAuthorization = regexp.MustCompile(`(?i)(authorization\s*:\s*(?:bearer\s+|basic\s+)?)[^\s"',;]+`)
+	reBearer        = regexp.MustCompile(`(?i)(bearer\s+)[^\s"',;]+`)
+	reParSegredo    = regexp.MustCompile(`(?i)(\b[\w-]*(?:token|secret|segredo|senha|password|assinatura|chave|api[_-]?key)[\w-]*\s*[=:]\s*)[^&\s"',;]+`)
+	reParCurto      = regexp.MustCompile(`(?i)(\b(?:pass|key|sig|t|auth)=)[^&\s"',;]+`)
+	reJSONSegredo   = regexp.MustCompile(`(?i)("(?:[\w-]*(?:token|secret|segredo|senha|password|assinatura|chave|api[_-]?key)[\w-]*|pass|key|sig)"\s*:\s*")[^"]*"`)
+	reUserinfo      = regexp.MustCompile(`(://[^/\s:@]+:)[^@\s/]+@`)
+)
+
+// mascararSegredos troca por *** os valores de cabeçalho Authorization, Bearer,
+// pares chave=valor ou chave: valor de token/senha/chave/secret (com ou sem
+// sufixo no nome), pass/key/sig/t/auth exatos, campos JSON de segredo e a senha
+// de userinfo em URL. O resto do texto fica como está. Mesma regra de
+// internal/nucleo/obs/mascara.go.
+func mascararSegredos(texto string) string {
+	texto = reAuthorization.ReplaceAllString(texto, "${1}***")
+	texto = reBearer.ReplaceAllString(texto, "${1}***")
+	texto = reParSegredo.ReplaceAllString(texto, "${1}***")
+	texto = reParCurto.ReplaceAllString(texto, "${1}***")
+	texto = reJSONSegredo.ReplaceAllString(texto, `${1}***"`)
+	texto = reUserinfo.ReplaceAllString(texto, "${1}***@")
+	return texto
 }
 
 // AssinarReconexao (task 192, CA-12) monta o token do link longo do tenant:

@@ -15,14 +15,65 @@ Spec completa no repositório do servidor: `docs/specs/2026-10-acesso-de-agentes
   empresa recebe 404, e sem chave a resposta é 401.
 - Transporte: JSON-RPC 2.0, uma mensagem por POST, com `Content-Type: application/json` (sem ele, a resposta é
   415). A resposta vem em JSON. Não há sessão (`Mcp-Session-Id`) nem SSE.
-- Métodos: `initialize`, `notifications/initialized` (responde 202, sem corpo), `ping`, `tools/list` e
-  `tools/call`.
+- Métodos (revisões 2025-11-25 e 2025-06-18): `initialize`, `notifications/initialized` (responde 202, sem corpo),
+  `ping`, `tools/list` e `tools/call`. Para a revisão 2026-07-28, veja a seção 1.1.
 
-Exemplo com o Claude Code:
+Exemplo com o Claude Code (caminho com `initialize`):
 
 ```
 claude mcp add --transport http sync-zap https://<seu-gateway>/api/v1/instances/<instance_id>/mcp \
   --header "Authorization: Bearer <chave>"
+```
+
+### 1.1 Revisão 2026-07-28 (sem initialize)
+
+Um cliente que fala a revisão 2026-07-28 não faz `initialize`. Ele manda a versão e as capacidades em cada pedido,
+em `params._meta`:
+
+- `io.modelcontextprotocol/protocolVersion`: `2026-07-28`. É esta chave que liga o caminho novo, pedido a pedido.
+  Sem ela, o pedido segue o caminho do `initialize`.
+- `io.modelcontextprotocol/clientCapabilities` e `io.modelcontextprotocol/clientInfo`: opcionais. O servidor aceita
+  e não depende delas.
+
+Para descobrir o servidor, mande `server/discover`. Ele devolve `supportedVersions` (a primeira é a `2026-07-28`),
+`capabilities` (só `tools`), `_meta["io.modelcontextprotocol/serverInfo"]` (nome e versão) e `instructions`. O
+resultado de `server/discover` e o de `tools/list` trazem `ttlMs: 0` e `cacheScope: "private"`: não guarde a lista,
+porque ela depende do contrato da instância e pode mudar a qualquer hora. Todo resultado traz `resultType:
+"complete"`.
+
+Cabeçalhos HTTP obrigatórios neste caminho:
+
+| Cabeçalho | Valor | Obrigatório |
+|---|---|---|
+| `MCP-Protocol-Version` | `2026-07-28` (igual ao `_meta`) | sempre |
+| `Mcp-Method` | igual ao `method` do corpo | sempre |
+| `Mcp-Name` | igual ao `params.name` | em `tools/call` |
+
+Cabeçalho ausente ou diferente do corpo: HTTP 400 com o erro `-32020`, e nada é lido nem registrado. O cliente
+que usa `initialize` não precisa mandar nenhum deles.
+
+| Situação | HTTP | Erro JSON-RPC |
+|---|---|---|
+| `_meta` com versão que o servidor não conhece | 400 | `-32022`, com `data.supported` e `data.requested` |
+| Cabeçalho ausente ou diferente do corpo | 400 | `-32020` |
+| Método que não existe no caminho novo | 404 | `-32601` |
+| Pedido aceito (inclusive erro de ferramenta, como `-32602`) | 200 | o resultado ou o erro |
+| Notificação | 202 | sem corpo |
+
+No caminho novo não existem `initialize`, `ping`, `logging/setLevel`, `subscriptions/listen` nem
+`resources/subscribe`; `server/discover`, `tools/list` e `tools/call` são os métodos que o servidor atende. Não há
+sessão (`Mcp-Session-Id`), nem SSE, nem notificação de mudança da lista de ferramentas. As ferramentas e as recusas
+são as mesmas das seções 3 a 5.
+
+Exemplo de descoberta, em um pedido só:
+
+```
+curl -s https://<seu-gateway>/api/v1/instances/<instance_id>/mcp \
+  -H "Authorization: Bearer <chave>" \
+  -H "Content-Type: application/json" \
+  -H "MCP-Protocol-Version: 2026-07-28" \
+  -H "Mcp-Method: server/discover" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}'
 ```
 
 ## 2. O consentimento: os escopos `mcp:*`

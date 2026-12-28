@@ -379,9 +379,14 @@ type StreamEventsRequest struct {
 	EventTypes  []string               `protobuf:"bytes,2,rep,name=event_types,json=eventTypes,proto3" json:"event_types,omitempty"`    // vazio = todos
 	// Retomada: último seq confirmado pelo cliente; o servidor reenvia dali
 	// ("ao menos uma vez", igual ao webhook).
-	FromSeq       uint64 `protobuf:"varint,3,opt,name=from_seq,json=fromSeq,proto3" json:"from_seq,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	FromSeq uint64 `protobuf:"varint,3,opt,name=from_seq,json=fromSeq,proto3" json:"from_seq,omitempty"`
+	// Retomada por instância (aditivo, relatório 3.3): seq confirmado de cada
+	// instância, chave = instance_id. O valor vale como from_seq (inclusive) para
+	// aquela instância; instância fora do mapa começa do início. Não combina com
+	// from_seq > 0 (InvalidArgument) e a chave precisa estar em instance_ids.
+	FromSeqPorInstancia map[string]uint64 `protobuf:"bytes,4,rep,name=from_seq_por_instancia,json=fromSeqPorInstancia,proto3" json:"from_seq_por_instancia,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *StreamEventsRequest) Reset() {
@@ -433,6 +438,13 @@ func (x *StreamEventsRequest) GetFromSeq() uint64 {
 		return x.FromSeq
 	}
 	return 0
+}
+
+func (x *StreamEventsRequest) GetFromSeqPorInstancia() map[string]uint64 {
+	if x != nil {
+		return x.FromSeqPorInstancia
+	}
+	return nil
 }
 
 // Event — envelope tipado do stream. O payload NÃO é remodelado em campos
@@ -5448,12 +5460,16 @@ const file_syncz_v1_syncz_proto_rawDesc = "" +
 	"\tmime_type\x18\x03 \x01(\tR\bmimeType\x12\x1a\n" +
 	"\bfilename\x18\x04 \x01(\tR\bfilename\x12\x18\n" +
 	"\acaption\x18\x05 \x01(\tR\acaption\x12'\n" +
-	"\x0fidempotency_key\x18\x06 \x01(\tR\x0eidempotencyKey\"t\n" +
+	"\x0fidempotency_key\x18\x06 \x01(\tR\x0eidempotencyKey\"\xa9\x02\n" +
 	"\x13StreamEventsRequest\x12!\n" +
 	"\finstance_ids\x18\x01 \x03(\tR\vinstanceIds\x12\x1f\n" +
 	"\vevent_types\x18\x02 \x03(\tR\n" +
 	"eventTypes\x12\x19\n" +
-	"\bfrom_seq\x18\x03 \x01(\x04R\afromSeq\"\xc0\x01\n" +
+	"\bfrom_seq\x18\x03 \x01(\x04R\afromSeq\x12k\n" +
+	"\x16from_seq_por_instancia\x18\x04 \x03(\v26.syncz.v1.StreamEventsRequest.FromSeqPorInstanciaEntryR\x13fromSeqPorInstancia\x1aF\n" +
+	"\x18FromSeqPorInstanciaEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x04R\x05value:\x028\x01\"\xc0\x01\n" +
 	"\x05Event\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x19\n" +
 	"\bevent_id\x18\x02 \x01(\tR\aeventId\x12\x10\n" +
@@ -5942,7 +5958,7 @@ func file_syncz_v1_syncz_proto_rawDescGZIP() []byte {
 }
 
 var file_syncz_v1_syncz_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_syncz_v1_syncz_proto_msgTypes = make([]protoimpl.MessageInfo, 78)
+var file_syncz_v1_syncz_proto_msgTypes = make([]protoimpl.MessageInfo, 79)
 var file_syncz_v1_syncz_proto_goTypes = []any{
 	(EventResponseType)(0),             // 0: syncz.v1.EventResponseType
 	(*SendMessageRequest)(nil),         // 1: syncz.v1.SendMessageRequest
@@ -6023,125 +6039,127 @@ var file_syncz_v1_syncz_proto_goTypes = []any{
 	(*ClosePollRequest)(nil),           // 76: syncz.v1.ClosePollRequest
 	(*VotePollRequest)(nil),            // 77: syncz.v1.VotePollRequest
 	(*VotePollResponse)(nil),           // 78: syncz.v1.VotePollResponse
-	(*timestamppb.Timestamp)(nil),      // 79: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),            // 80: google.protobuf.Struct
+	nil,                                // 79: syncz.v1.StreamEventsRequest.FromSeqPorInstanciaEntry
+	(*timestamppb.Timestamp)(nil),      // 80: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),            // 81: google.protobuf.Struct
 }
 var file_syncz_v1_syncz_proto_depIdxs = []int32{
-	79, // 0: syncz.v1.SendMessageResponse.sent_at:type_name -> google.protobuf.Timestamp
+	80, // 0: syncz.v1.SendMessageResponse.sent_at:type_name -> google.protobuf.Timestamp
 	4,  // 1: syncz.v1.SendMediaChunk.metadata:type_name -> syncz.v1.MediaMetadata
-	79, // 2: syncz.v1.Event.occurred_at:type_name -> google.protobuf.Timestamp
-	9,  // 3: syncz.v1.PairingEvent.qr:type_name -> syncz.v1.QRCode
-	10, // 4: syncz.v1.PairingEvent.scanned:type_name -> syncz.v1.Scanned
-	11, // 5: syncz.v1.PairingEvent.paired:type_name -> syncz.v1.Paired
-	12, // 6: syncz.v1.PairingEvent.failed:type_name -> syncz.v1.Failed
-	79, // 7: syncz.v1.QRCode.expires_at:type_name -> google.protobuf.Timestamp
-	17, // 8: syncz.v1.ListInstancesResponse.instances:type_name -> syncz.v1.Instance
-	79, // 9: syncz.v1.Instance.created_at:type_name -> google.protobuf.Timestamp
-	79, // 10: syncz.v1.Instance.updated_at:type_name -> google.protobuf.Timestamp
-	79, // 11: syncz.v1.Instance.paired_at:type_name -> google.protobuf.Timestamp
-	18, // 12: syncz.v1.Instance.consent:type_name -> syncz.v1.Consent
-	79, // 13: syncz.v1.Consent.requested_at:type_name -> google.protobuf.Timestamp
-	79, // 14: syncz.v1.Consent.granted_at:type_name -> google.protobuf.Timestamp
-	79, // 15: syncz.v1.Consent.revoked_at:type_name -> google.protobuf.Timestamp
-	80, // 16: syncz.v1.Consent.evidence:type_name -> google.protobuf.Struct
-	79, // 17: syncz.v1.WizardLink.expires_at:type_name -> google.protobuf.Timestamp
-	79, // 18: syncz.v1.SubjectAccess.expires_at:type_name -> google.protobuf.Timestamp
-	26, // 19: syncz.v1.UpdatePolicyRequest.policy:type_name -> syncz.v1.Policy
-	30, // 20: syncz.v1.GroupPhotoChunk.metadata:type_name -> syncz.v1.GroupPhotoMetadata
-	47, // 21: syncz.v1.CheckNumbersResponse.results:type_name -> syncz.v1.NumberInfo
-	79, // 22: syncz.v1.PairingStateInfo.expires_at:type_name -> google.protobuf.Timestamp
-	54, // 23: syncz.v1.ContractInfo.required_scopes:type_name -> syncz.v1.ScopeInfo
-	54, // 24: syncz.v1.ContractInfo.optional_scopes:type_name -> syncz.v1.ScopeInfo
-	80, // 25: syncz.v1.GrantConsentRequest.evidence:type_name -> google.protobuf.Struct
-	79, // 26: syncz.v1.RequestConsentResponse.expires_at:type_name -> google.protobuf.Timestamp
-	61, // 27: syncz.v1.ListGroupEventsResponse.events:type_name -> syncz.v1.GroupEvent
-	0,  // 28: syncz.v1.SendEventResponseRequest.response:type_name -> syncz.v1.EventResponseType
-	0,  // 29: syncz.v1.SendEventResponseResponse.response:type_name -> syncz.v1.EventResponseType
-	69, // 30: syncz.v1.ListPollsResponse.polls:type_name -> syncz.v1.Poll
-	75, // 31: syncz.v1.PollResults.tallies:type_name -> syncz.v1.PollOptionTally
-	1,  // 32: syncz.v1.SyncZap.SendMessage:input_type -> syncz.v1.SendMessageRequest
-	3,  // 33: syncz.v1.SyncZap.SendMedia:input_type -> syncz.v1.SendMediaChunk
-	5,  // 34: syncz.v1.SyncZap.StreamEvents:input_type -> syncz.v1.StreamEventsRequest
-	7,  // 35: syncz.v1.SyncZap.StartPairing:input_type -> syncz.v1.StartPairingRequest
-	13, // 36: syncz.v1.SyncZap.CreateInstance:input_type -> syncz.v1.CreateInstanceRequest
-	14, // 37: syncz.v1.SyncZap.GetInstance:input_type -> syncz.v1.GetInstanceRequest
-	15, // 38: syncz.v1.SyncZap.ListInstances:input_type -> syncz.v1.ListInstancesRequest
-	19, // 39: syncz.v1.SyncZap.NewWizardLink:input_type -> syncz.v1.NewWizardLinkRequest
-	21, // 40: syncz.v1.SyncZap.NewSubjectAccess:input_type -> syncz.v1.NewSubjectAccessRequest
-	23, // 41: syncz.v1.SyncZap.RevokeInstance:input_type -> syncz.v1.RevokeInstanceRequest
-	24, // 42: syncz.v1.SyncZap.GetPolicy:input_type -> syncz.v1.GetPolicyRequest
-	25, // 43: syncz.v1.SyncZap.UpdatePolicy:input_type -> syncz.v1.UpdatePolicyRequest
-	27, // 44: syncz.v1.SyncZap.CreateGroup:input_type -> syncz.v1.CreateGroupRequest
-	28, // 45: syncz.v1.SyncZap.UpdateGroupName:input_type -> syncz.v1.UpdateGroupNameRequest
-	29, // 46: syncz.v1.SyncZap.UpdateGroupPhoto:input_type -> syncz.v1.GroupPhotoChunk
-	32, // 47: syncz.v1.SyncZap.AddParticipants:input_type -> syncz.v1.AddParticipantsRequest
-	34, // 48: syncz.v1.SyncZap.RemoveParticipants:input_type -> syncz.v1.RemoveParticipantsRequest
-	36, // 49: syncz.v1.SyncZap.GroupInviteLink:input_type -> syncz.v1.GroupInviteLinkRequest
-	38, // 50: syncz.v1.SyncZap.LeaveGroup:input_type -> syncz.v1.LeaveGroupRequest
-	40, // 51: syncz.v1.SyncZap.PinChat:input_type -> syncz.v1.PinChatRequest
-	42, // 52: syncz.v1.SyncZap.MarkRead:input_type -> syncz.v1.MarkReadRequest
-	44, // 53: syncz.v1.SyncZap.SetChatReadState:input_type -> syncz.v1.SetChatReadStateRequest
-	46, // 54: syncz.v1.SyncZap.CheckNumbers:input_type -> syncz.v1.CheckNumbersRequest
-	62, // 55: syncz.v1.SyncZap.CreateGroupEvent:input_type -> syncz.v1.CreateGroupEventRequest
-	63, // 56: syncz.v1.SyncZap.UpdateGroupEvent:input_type -> syncz.v1.UpdateGroupEventRequest
-	64, // 57: syncz.v1.SyncZap.CancelGroupEvent:input_type -> syncz.v1.CancelGroupEventRequest
-	65, // 58: syncz.v1.SyncZap.ListGroupEvents:input_type -> syncz.v1.ListGroupEventsRequest
-	67, // 59: syncz.v1.SyncZap.SendEventResponse:input_type -> syncz.v1.SendEventResponseRequest
-	70, // 60: syncz.v1.SyncZap.CreatePoll:input_type -> syncz.v1.CreatePollRequest
-	71, // 61: syncz.v1.SyncZap.ListPolls:input_type -> syncz.v1.ListPollsRequest
-	73, // 62: syncz.v1.SyncZap.GetPollResults:input_type -> syncz.v1.GetPollResultsRequest
-	76, // 63: syncz.v1.SyncZap.ClosePoll:input_type -> syncz.v1.ClosePollRequest
-	77, // 64: syncz.v1.SyncZap.VotePoll:input_type -> syncz.v1.VotePollRequest
-	51, // 65: syncz.v1.SyncZap.PairingState:input_type -> syncz.v1.PairingStateRequest
-	53, // 66: syncz.v1.SyncZap.GetContract:input_type -> syncz.v1.GetContractRequest
-	56, // 67: syncz.v1.SyncZap.GrantConsent:input_type -> syncz.v1.GrantConsentRequest
-	58, // 68: syncz.v1.SyncZap.RequestConsent:input_type -> syncz.v1.RequestConsentRequest
-	60, // 69: syncz.v1.SyncZap.UnpairInstance:input_type -> syncz.v1.UnpairInstanceRequest
-	49, // 70: syncz.v1.SyncZap.GetUsage:input_type -> syncz.v1.GetUsageRequest
-	2,  // 71: syncz.v1.SyncZap.SendMessage:output_type -> syncz.v1.SendMessageResponse
-	2,  // 72: syncz.v1.SyncZap.SendMedia:output_type -> syncz.v1.SendMessageResponse
-	6,  // 73: syncz.v1.SyncZap.StreamEvents:output_type -> syncz.v1.Event
-	8,  // 74: syncz.v1.SyncZap.StartPairing:output_type -> syncz.v1.PairingEvent
-	17, // 75: syncz.v1.SyncZap.CreateInstance:output_type -> syncz.v1.Instance
-	17, // 76: syncz.v1.SyncZap.GetInstance:output_type -> syncz.v1.Instance
-	16, // 77: syncz.v1.SyncZap.ListInstances:output_type -> syncz.v1.ListInstancesResponse
-	20, // 78: syncz.v1.SyncZap.NewWizardLink:output_type -> syncz.v1.WizardLink
-	22, // 79: syncz.v1.SyncZap.NewSubjectAccess:output_type -> syncz.v1.SubjectAccess
-	17, // 80: syncz.v1.SyncZap.RevokeInstance:output_type -> syncz.v1.Instance
-	26, // 81: syncz.v1.SyncZap.GetPolicy:output_type -> syncz.v1.Policy
-	26, // 82: syncz.v1.SyncZap.UpdatePolicy:output_type -> syncz.v1.Policy
-	31, // 83: syncz.v1.SyncZap.CreateGroup:output_type -> syncz.v1.Group
-	31, // 84: syncz.v1.SyncZap.UpdateGroupName:output_type -> syncz.v1.Group
-	31, // 85: syncz.v1.SyncZap.UpdateGroupPhoto:output_type -> syncz.v1.Group
-	33, // 86: syncz.v1.SyncZap.AddParticipants:output_type -> syncz.v1.AddParticipantsResponse
-	35, // 87: syncz.v1.SyncZap.RemoveParticipants:output_type -> syncz.v1.RemoveParticipantsResponse
-	37, // 88: syncz.v1.SyncZap.GroupInviteLink:output_type -> syncz.v1.GroupInviteLinkResponse
-	39, // 89: syncz.v1.SyncZap.LeaveGroup:output_type -> syncz.v1.LeaveGroupResponse
-	41, // 90: syncz.v1.SyncZap.PinChat:output_type -> syncz.v1.PinChatResponse
-	43, // 91: syncz.v1.SyncZap.MarkRead:output_type -> syncz.v1.MarkReadResponse
-	45, // 92: syncz.v1.SyncZap.SetChatReadState:output_type -> syncz.v1.SetChatReadStateResponse
-	48, // 93: syncz.v1.SyncZap.CheckNumbers:output_type -> syncz.v1.CheckNumbersResponse
-	61, // 94: syncz.v1.SyncZap.CreateGroupEvent:output_type -> syncz.v1.GroupEvent
-	61, // 95: syncz.v1.SyncZap.UpdateGroupEvent:output_type -> syncz.v1.GroupEvent
-	61, // 96: syncz.v1.SyncZap.CancelGroupEvent:output_type -> syncz.v1.GroupEvent
-	66, // 97: syncz.v1.SyncZap.ListGroupEvents:output_type -> syncz.v1.ListGroupEventsResponse
-	68, // 98: syncz.v1.SyncZap.SendEventResponse:output_type -> syncz.v1.SendEventResponseResponse
-	69, // 99: syncz.v1.SyncZap.CreatePoll:output_type -> syncz.v1.Poll
-	72, // 100: syncz.v1.SyncZap.ListPolls:output_type -> syncz.v1.ListPollsResponse
-	74, // 101: syncz.v1.SyncZap.GetPollResults:output_type -> syncz.v1.PollResults
-	69, // 102: syncz.v1.SyncZap.ClosePoll:output_type -> syncz.v1.Poll
-	78, // 103: syncz.v1.SyncZap.VotePoll:output_type -> syncz.v1.VotePollResponse
-	52, // 104: syncz.v1.SyncZap.PairingState:output_type -> syncz.v1.PairingStateInfo
-	55, // 105: syncz.v1.SyncZap.GetContract:output_type -> syncz.v1.ContractInfo
-	57, // 106: syncz.v1.SyncZap.GrantConsent:output_type -> syncz.v1.GrantConsentResponse
-	59, // 107: syncz.v1.SyncZap.RequestConsent:output_type -> syncz.v1.RequestConsentResponse
-	17, // 108: syncz.v1.SyncZap.UnpairInstance:output_type -> syncz.v1.Instance
-	50, // 109: syncz.v1.SyncZap.GetUsage:output_type -> syncz.v1.GetUsageResponse
-	71, // [71:110] is the sub-list for method output_type
-	32, // [32:71] is the sub-list for method input_type
-	32, // [32:32] is the sub-list for extension type_name
-	32, // [32:32] is the sub-list for extension extendee
-	0,  // [0:32] is the sub-list for field type_name
+	79, // 2: syncz.v1.StreamEventsRequest.from_seq_por_instancia:type_name -> syncz.v1.StreamEventsRequest.FromSeqPorInstanciaEntry
+	80, // 3: syncz.v1.Event.occurred_at:type_name -> google.protobuf.Timestamp
+	9,  // 4: syncz.v1.PairingEvent.qr:type_name -> syncz.v1.QRCode
+	10, // 5: syncz.v1.PairingEvent.scanned:type_name -> syncz.v1.Scanned
+	11, // 6: syncz.v1.PairingEvent.paired:type_name -> syncz.v1.Paired
+	12, // 7: syncz.v1.PairingEvent.failed:type_name -> syncz.v1.Failed
+	80, // 8: syncz.v1.QRCode.expires_at:type_name -> google.protobuf.Timestamp
+	17, // 9: syncz.v1.ListInstancesResponse.instances:type_name -> syncz.v1.Instance
+	80, // 10: syncz.v1.Instance.created_at:type_name -> google.protobuf.Timestamp
+	80, // 11: syncz.v1.Instance.updated_at:type_name -> google.protobuf.Timestamp
+	80, // 12: syncz.v1.Instance.paired_at:type_name -> google.protobuf.Timestamp
+	18, // 13: syncz.v1.Instance.consent:type_name -> syncz.v1.Consent
+	80, // 14: syncz.v1.Consent.requested_at:type_name -> google.protobuf.Timestamp
+	80, // 15: syncz.v1.Consent.granted_at:type_name -> google.protobuf.Timestamp
+	80, // 16: syncz.v1.Consent.revoked_at:type_name -> google.protobuf.Timestamp
+	81, // 17: syncz.v1.Consent.evidence:type_name -> google.protobuf.Struct
+	80, // 18: syncz.v1.WizardLink.expires_at:type_name -> google.protobuf.Timestamp
+	80, // 19: syncz.v1.SubjectAccess.expires_at:type_name -> google.protobuf.Timestamp
+	26, // 20: syncz.v1.UpdatePolicyRequest.policy:type_name -> syncz.v1.Policy
+	30, // 21: syncz.v1.GroupPhotoChunk.metadata:type_name -> syncz.v1.GroupPhotoMetadata
+	47, // 22: syncz.v1.CheckNumbersResponse.results:type_name -> syncz.v1.NumberInfo
+	80, // 23: syncz.v1.PairingStateInfo.expires_at:type_name -> google.protobuf.Timestamp
+	54, // 24: syncz.v1.ContractInfo.required_scopes:type_name -> syncz.v1.ScopeInfo
+	54, // 25: syncz.v1.ContractInfo.optional_scopes:type_name -> syncz.v1.ScopeInfo
+	81, // 26: syncz.v1.GrantConsentRequest.evidence:type_name -> google.protobuf.Struct
+	80, // 27: syncz.v1.RequestConsentResponse.expires_at:type_name -> google.protobuf.Timestamp
+	61, // 28: syncz.v1.ListGroupEventsResponse.events:type_name -> syncz.v1.GroupEvent
+	0,  // 29: syncz.v1.SendEventResponseRequest.response:type_name -> syncz.v1.EventResponseType
+	0,  // 30: syncz.v1.SendEventResponseResponse.response:type_name -> syncz.v1.EventResponseType
+	69, // 31: syncz.v1.ListPollsResponse.polls:type_name -> syncz.v1.Poll
+	75, // 32: syncz.v1.PollResults.tallies:type_name -> syncz.v1.PollOptionTally
+	1,  // 33: syncz.v1.SyncZap.SendMessage:input_type -> syncz.v1.SendMessageRequest
+	3,  // 34: syncz.v1.SyncZap.SendMedia:input_type -> syncz.v1.SendMediaChunk
+	5,  // 35: syncz.v1.SyncZap.StreamEvents:input_type -> syncz.v1.StreamEventsRequest
+	7,  // 36: syncz.v1.SyncZap.StartPairing:input_type -> syncz.v1.StartPairingRequest
+	13, // 37: syncz.v1.SyncZap.CreateInstance:input_type -> syncz.v1.CreateInstanceRequest
+	14, // 38: syncz.v1.SyncZap.GetInstance:input_type -> syncz.v1.GetInstanceRequest
+	15, // 39: syncz.v1.SyncZap.ListInstances:input_type -> syncz.v1.ListInstancesRequest
+	19, // 40: syncz.v1.SyncZap.NewWizardLink:input_type -> syncz.v1.NewWizardLinkRequest
+	21, // 41: syncz.v1.SyncZap.NewSubjectAccess:input_type -> syncz.v1.NewSubjectAccessRequest
+	23, // 42: syncz.v1.SyncZap.RevokeInstance:input_type -> syncz.v1.RevokeInstanceRequest
+	24, // 43: syncz.v1.SyncZap.GetPolicy:input_type -> syncz.v1.GetPolicyRequest
+	25, // 44: syncz.v1.SyncZap.UpdatePolicy:input_type -> syncz.v1.UpdatePolicyRequest
+	27, // 45: syncz.v1.SyncZap.CreateGroup:input_type -> syncz.v1.CreateGroupRequest
+	28, // 46: syncz.v1.SyncZap.UpdateGroupName:input_type -> syncz.v1.UpdateGroupNameRequest
+	29, // 47: syncz.v1.SyncZap.UpdateGroupPhoto:input_type -> syncz.v1.GroupPhotoChunk
+	32, // 48: syncz.v1.SyncZap.AddParticipants:input_type -> syncz.v1.AddParticipantsRequest
+	34, // 49: syncz.v1.SyncZap.RemoveParticipants:input_type -> syncz.v1.RemoveParticipantsRequest
+	36, // 50: syncz.v1.SyncZap.GroupInviteLink:input_type -> syncz.v1.GroupInviteLinkRequest
+	38, // 51: syncz.v1.SyncZap.LeaveGroup:input_type -> syncz.v1.LeaveGroupRequest
+	40, // 52: syncz.v1.SyncZap.PinChat:input_type -> syncz.v1.PinChatRequest
+	42, // 53: syncz.v1.SyncZap.MarkRead:input_type -> syncz.v1.MarkReadRequest
+	44, // 54: syncz.v1.SyncZap.SetChatReadState:input_type -> syncz.v1.SetChatReadStateRequest
+	46, // 55: syncz.v1.SyncZap.CheckNumbers:input_type -> syncz.v1.CheckNumbersRequest
+	62, // 56: syncz.v1.SyncZap.CreateGroupEvent:input_type -> syncz.v1.CreateGroupEventRequest
+	63, // 57: syncz.v1.SyncZap.UpdateGroupEvent:input_type -> syncz.v1.UpdateGroupEventRequest
+	64, // 58: syncz.v1.SyncZap.CancelGroupEvent:input_type -> syncz.v1.CancelGroupEventRequest
+	65, // 59: syncz.v1.SyncZap.ListGroupEvents:input_type -> syncz.v1.ListGroupEventsRequest
+	67, // 60: syncz.v1.SyncZap.SendEventResponse:input_type -> syncz.v1.SendEventResponseRequest
+	70, // 61: syncz.v1.SyncZap.CreatePoll:input_type -> syncz.v1.CreatePollRequest
+	71, // 62: syncz.v1.SyncZap.ListPolls:input_type -> syncz.v1.ListPollsRequest
+	73, // 63: syncz.v1.SyncZap.GetPollResults:input_type -> syncz.v1.GetPollResultsRequest
+	76, // 64: syncz.v1.SyncZap.ClosePoll:input_type -> syncz.v1.ClosePollRequest
+	77, // 65: syncz.v1.SyncZap.VotePoll:input_type -> syncz.v1.VotePollRequest
+	51, // 66: syncz.v1.SyncZap.PairingState:input_type -> syncz.v1.PairingStateRequest
+	53, // 67: syncz.v1.SyncZap.GetContract:input_type -> syncz.v1.GetContractRequest
+	56, // 68: syncz.v1.SyncZap.GrantConsent:input_type -> syncz.v1.GrantConsentRequest
+	58, // 69: syncz.v1.SyncZap.RequestConsent:input_type -> syncz.v1.RequestConsentRequest
+	60, // 70: syncz.v1.SyncZap.UnpairInstance:input_type -> syncz.v1.UnpairInstanceRequest
+	49, // 71: syncz.v1.SyncZap.GetUsage:input_type -> syncz.v1.GetUsageRequest
+	2,  // 72: syncz.v1.SyncZap.SendMessage:output_type -> syncz.v1.SendMessageResponse
+	2,  // 73: syncz.v1.SyncZap.SendMedia:output_type -> syncz.v1.SendMessageResponse
+	6,  // 74: syncz.v1.SyncZap.StreamEvents:output_type -> syncz.v1.Event
+	8,  // 75: syncz.v1.SyncZap.StartPairing:output_type -> syncz.v1.PairingEvent
+	17, // 76: syncz.v1.SyncZap.CreateInstance:output_type -> syncz.v1.Instance
+	17, // 77: syncz.v1.SyncZap.GetInstance:output_type -> syncz.v1.Instance
+	16, // 78: syncz.v1.SyncZap.ListInstances:output_type -> syncz.v1.ListInstancesResponse
+	20, // 79: syncz.v1.SyncZap.NewWizardLink:output_type -> syncz.v1.WizardLink
+	22, // 80: syncz.v1.SyncZap.NewSubjectAccess:output_type -> syncz.v1.SubjectAccess
+	17, // 81: syncz.v1.SyncZap.RevokeInstance:output_type -> syncz.v1.Instance
+	26, // 82: syncz.v1.SyncZap.GetPolicy:output_type -> syncz.v1.Policy
+	26, // 83: syncz.v1.SyncZap.UpdatePolicy:output_type -> syncz.v1.Policy
+	31, // 84: syncz.v1.SyncZap.CreateGroup:output_type -> syncz.v1.Group
+	31, // 85: syncz.v1.SyncZap.UpdateGroupName:output_type -> syncz.v1.Group
+	31, // 86: syncz.v1.SyncZap.UpdateGroupPhoto:output_type -> syncz.v1.Group
+	33, // 87: syncz.v1.SyncZap.AddParticipants:output_type -> syncz.v1.AddParticipantsResponse
+	35, // 88: syncz.v1.SyncZap.RemoveParticipants:output_type -> syncz.v1.RemoveParticipantsResponse
+	37, // 89: syncz.v1.SyncZap.GroupInviteLink:output_type -> syncz.v1.GroupInviteLinkResponse
+	39, // 90: syncz.v1.SyncZap.LeaveGroup:output_type -> syncz.v1.LeaveGroupResponse
+	41, // 91: syncz.v1.SyncZap.PinChat:output_type -> syncz.v1.PinChatResponse
+	43, // 92: syncz.v1.SyncZap.MarkRead:output_type -> syncz.v1.MarkReadResponse
+	45, // 93: syncz.v1.SyncZap.SetChatReadState:output_type -> syncz.v1.SetChatReadStateResponse
+	48, // 94: syncz.v1.SyncZap.CheckNumbers:output_type -> syncz.v1.CheckNumbersResponse
+	61, // 95: syncz.v1.SyncZap.CreateGroupEvent:output_type -> syncz.v1.GroupEvent
+	61, // 96: syncz.v1.SyncZap.UpdateGroupEvent:output_type -> syncz.v1.GroupEvent
+	61, // 97: syncz.v1.SyncZap.CancelGroupEvent:output_type -> syncz.v1.GroupEvent
+	66, // 98: syncz.v1.SyncZap.ListGroupEvents:output_type -> syncz.v1.ListGroupEventsResponse
+	68, // 99: syncz.v1.SyncZap.SendEventResponse:output_type -> syncz.v1.SendEventResponseResponse
+	69, // 100: syncz.v1.SyncZap.CreatePoll:output_type -> syncz.v1.Poll
+	72, // 101: syncz.v1.SyncZap.ListPolls:output_type -> syncz.v1.ListPollsResponse
+	74, // 102: syncz.v1.SyncZap.GetPollResults:output_type -> syncz.v1.PollResults
+	69, // 103: syncz.v1.SyncZap.ClosePoll:output_type -> syncz.v1.Poll
+	78, // 104: syncz.v1.SyncZap.VotePoll:output_type -> syncz.v1.VotePollResponse
+	52, // 105: syncz.v1.SyncZap.PairingState:output_type -> syncz.v1.PairingStateInfo
+	55, // 106: syncz.v1.SyncZap.GetContract:output_type -> syncz.v1.ContractInfo
+	57, // 107: syncz.v1.SyncZap.GrantConsent:output_type -> syncz.v1.GrantConsentResponse
+	59, // 108: syncz.v1.SyncZap.RequestConsent:output_type -> syncz.v1.RequestConsentResponse
+	17, // 109: syncz.v1.SyncZap.UnpairInstance:output_type -> syncz.v1.Instance
+	50, // 110: syncz.v1.SyncZap.GetUsage:output_type -> syncz.v1.GetUsageResponse
+	72, // [72:111] is the sub-list for method output_type
+	33, // [33:72] is the sub-list for method input_type
+	33, // [33:33] is the sub-list for extension type_name
+	33, // [33:33] is the sub-list for extension extendee
+	0,  // [0:33] is the sub-list for field type_name
 }
 
 func init() { file_syncz_v1_syncz_proto_init() }
@@ -6171,7 +6189,7 @@ func file_syncz_v1_syncz_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_syncz_v1_syncz_proto_rawDesc), len(file_syncz_v1_syncz_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   78,
+			NumMessages:   79,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

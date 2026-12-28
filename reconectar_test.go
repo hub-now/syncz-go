@@ -1,9 +1,11 @@
 package syncz_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -127,6 +129,50 @@ func TestHandlerReconectar_502(t *testing.T) {
 	}
 }
 
+// TestHandlerReconectar_502LogaCausaSemSegredo: o 502 grava UMA linha de erro
+// com método, caminho sem query, instância e causa; token, Bearer, senha e
+// userinfo de URL que vierem na causa saem mascarados do log.
+func TestHandlerReconectar_502LogaCausaSemSegredo(t *testing.T) {
+	var buf bytes.Buffer
+	antigo := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	defer slog.SetDefault(antigo)
+
+	causa := `gateway 500: POST https://usr:senhaurl@api.exemplo/v1/wizard?t=inst-1.SIGSEGREDO ` +
+		`Authorization: Bearer chave-supersecreta token=tok-123 {"senha":"s3nha-json"} ` +
+		`dial tcp 10.0.0.5:8443: connection refused`
+	cli := &clienteFalso{erro: errors.New(causa)}
+	h := syncz.HandlerReconectar(cli, resolverFixo("inst-1"))
+
+	rec := pedir(h, "/reconectar?t=inst-1.SIGSEGREDO")
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("status %d, esperado 502", rec.Code)
+	}
+
+	log := buf.String()
+	if n := strings.Count(strings.TrimRight(log, "\n"), "\n") + 1; n != 1 {
+		t.Fatalf("log com %d linhas, esperado 1: %q", n, log)
+	}
+	for _, esperado := range []string{
+		"reconexao.erro_interno", "metodo=GET", "caminho=/reconectar",
+		"instancia=inst-1", "connection refused", "10.0.0.5",
+	} {
+		if !strings.Contains(log, esperado) {
+			t.Fatalf("log sem %q: %q", esperado, log)
+		}
+	}
+	for _, segredo := range []string{
+		"SIGSEGREDO", "chave-supersecreta", "tok-123", "s3nha-json", "senhaurl",
+	} {
+		if strings.Contains(log, segredo) {
+			t.Fatalf("log vazou %q: %q", segredo, log)
+		}
+	}
+	if strings.Contains(rec.Body.String(), "10.0.0.5") {
+		t.Fatalf("resposta 502 vazou causa: %q", rec.Body.String())
+	}
+}
+
 // TestAssinarReconexao_ResolverAssinado (task 192, CA-12): o link longo do
 // tenant leva o token assinado; o token íntegro resolve a instância, e
 // token adulterado ou com outro segredo não resolve.
@@ -173,5 +219,79 @@ func TestHandlerReconectar_ComResolverAssinado(t *testing.T) {
 	}
 	if cli.chamadas != 1 {
 		t.Fatalf("API chamada %d vezes, esperado 1 (só o token íntegro)", cli.chamadas)
+	}
+}
+
+// O 502 do SDK usa a mesma máscara do servidor: client_secret, token de query,
+// JSON de segredo e senha de URL não podem sair no log; o resto fica legível.
+func TestHandlerReconectar_502MascaraSegredosDaCausa(t *testing.T) {
+	var buf bytes.Buffer
+	antigo := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	defer slog.SetDefault(antigo)
+
+	causa := `GET https://x/y?access_token=abc123&ok=1 client_secret=qqq777 ` +
+		`postgresql://app:hunter2@db/x {"token":"zzz999"} token=base777`
+	cli := &clienteFalso{erro: errors.New(causa)}
+	h := syncz.HandlerReconectar(cli, resolverFixo("inst-1"))
+
+	pedir(h, "/reconectar?t=inst-1.ASSINATURA")
+
+	log := buf.String()
+	for _, segredo := range []string{"abc123", "qqq777", "hunter2", "zzz999", "base777"} {
+		if strings.Contains(log, segredo) {
+			t.Fatalf("log do SDK vazou %q: %q", segredo, log)
+		}
+	}
+	if !strings.Contains(log, "ok=1") {
+		t.Fatalf("o resto da causa deveria continuar legível: %q", log)
+	}
+}
+
+// A URL de upload de mídia do whatsmeow leva auth=; a máscara do SDK tem que tirar o valor e deixar author= intacto.
+func TestHandlerReconectar_502MascaraAuthDeMidia(t *testing.T) {
+	var buf bytes.Buffer
+	antigo := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	defer slog.SetDefault(antigo)
+
+	causa := `Put "https://mmg.example/up?auth=cred777&x=1" author=Diego`
+	cli := &clienteFalso{erro: errors.New(causa)}
+	h := syncz.HandlerReconectar(cli, resolverFixo("inst-1"))
+
+	pedir(h, "/reconectar?t=inst-1.ASSINATURA")
+
+	log := buf.String()
+	if strings.Contains(log, "cred777") {
+		t.Fatalf("log do SDK vazou o auth= da mídia: %q", log)
+	}
+	if !strings.Contains(log, "author=Diego") {
+		t.Fatalf("author= deveria continuar legível: %q", log)
+	}
+}
+
+// Segredo com sufixo no nome (secret_key, api_key_prod, token_acesso) tem que sair
+// mascarado, como já acontece em internal/nucleo/obs. Valores falsos.
+func TestHandlerReconectar_502MascaraSegredoComSufixo(t *testing.T) {
+	var buf bytes.Buffer
+	antigo := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	defer slog.SetDefault(antigo)
+
+	causa := `falha secret_key=fake-sk-111 api_key_prod=fake-ak-222 token_acesso=fake-ta-333 ` +
+		`api_key_v2=fake-av2-777 {"secret_key":"fake-js-444"} chave: fake-ch-555 pass=fake-pw-666 ok=1`
+	cli := &clienteFalso{erro: errors.New(causa)}
+	h := syncz.HandlerReconectar(cli, resolverFixo("inst-1"))
+
+	pedir(h, "/reconectar?t=inst-1.ASSINATURA")
+
+	log := buf.String()
+	for _, segredo := range []string{"fake-sk-111", "fake-ak-222", "fake-av2-777", "fake-ta-333", "fake-js-444", "fake-ch-555", "fake-pw-666"} {
+		if strings.Contains(log, segredo) {
+			t.Fatalf("log do SDK vazou %q: %q", segredo, log)
+		}
+	}
+	if !strings.Contains(log, "ok=1") {
+		t.Fatalf("o resto da causa deveria continuar legível: %q", log)
 	}
 }

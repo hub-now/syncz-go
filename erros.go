@@ -3,6 +3,7 @@ package syncz
 import (
 	"errors"
 	"fmt"
+	"net/url"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -82,4 +83,34 @@ func mapearErroGRPC(err error) error {
 	default:
 		return err
 	}
+}
+
+// erroDeTransporte tira a URL de um erro de rede ou de criação de requisição. O *url.Error do http.Client (e o do
+// http.NewRequest) repete a URL inteira na mensagem, e a URL de capacidade de mídia é a própria credencial. Mantém a
+// operação e a causa (Err), então errors.Is/As seguem funcionando; a URL vira só esquema://host.
+func erroDeTransporte(err error) error {
+	var ue *url.Error
+	if !errors.As(err, &ue) {
+		return err
+	}
+	// Falha de url.Parse (URL base que não parseia): a causa repete trechos da URL, inclusive a senha do userinfo.
+	// A mensagem vira texto fixo; a operação (parse) continua para errors.As.
+	if ue.Op == "parse" {
+		return &url.Error{Op: ue.Op, URL: "<url oculta>", Err: errURLBaseInvalida}
+	}
+	semURL := *ue
+	semURL.URL = esquemaEHost(ue.URL)
+	return &semURL
+}
+
+// errURLBaseInvalida é a causa fixa quando a URL base não parseia. Não cita a URL nem a causa do url.Parse.
+var errURLBaseInvalida = errors.New("URL base invalida: confira a URL base (BaseURL) da configuracao")
+
+// esquemaEHost devolve só esquema://host da URL; se nem ela parseia, não há o que mostrar com segurança.
+func esquemaEHost(bruta string) string {
+	u, err := url.Parse(bruta)
+	if err != nil || u.Host == "" {
+		return "<url oculta>"
+	}
+	return u.Scheme + "://" + u.Host
 }
