@@ -1,6 +1,6 @@
 package syncz_test
 
-// CA-09 (apagar-ou-editar-mensagem): ApagarMensagem e EditarMensagem no REST (200 e 202), no gRPC (ainda sem rpc) e
+// CA-09 (apagar-ou-editar-mensagem): ApagarMensagem e EditarMensagem no REST (200 e 202), no gRPC (grpc_contatos_mensagem_test.go) e
 // no Dublê, com erros tipados.
 
 import (
@@ -83,17 +83,6 @@ func TestApagarEEditarMensagem_RESTErros(t *testing.T) {
 	}
 	if _, err := cli.ApagarMensagem(ctx, syncz.EntradaApagarMensagem{InstanciaID: "inst-1", ChatJID: "a@s.whatsapp.net"}); !errors.Is(err, syncz.ErrInvalido) {
 		t.Fatalf("sem message_id: quer ErrInvalido, veio %v", err)
-	}
-}
-
-func TestApagarEEditarMensagem_GRPCAindaSemRPC(t *testing.T) {
-	grpc := syncz.NovoClienteGRPCComConn(nil, func() error { return nil })
-	ctx := context.Background()
-	if _, err := grpc.ApagarMensagem(ctx, syncz.EntradaApagarMensagem{InstanciaID: "i", ChatJID: "c", MensagemID: "m"}); !errors.Is(err, syncz.ErrTransporteNaoSuporta) {
-		t.Fatalf("gRPC apagar: quer ErrTransporteNaoSuporta, veio %v", err)
-	}
-	if _, err := grpc.EditarMensagem(ctx, syncz.EntradaEditarMensagem{InstanciaID: "i", ChatJID: "c", MensagemID: "m", Texto: "t"}); !errors.Is(err, syncz.ErrTransporteNaoSuporta) {
-		t.Fatalf("gRPC editar: quer ErrTransporteNaoSuporta, veio %v", err)
 	}
 }
 

@@ -42,6 +42,9 @@ const (
 	SyncZap_MarkRead_FullMethodName           = "/syncz.v1.SyncZap/MarkRead"
 	SyncZap_SetChatReadState_FullMethodName   = "/syncz.v1.SyncZap/SetChatReadState"
 	SyncZap_CheckNumbers_FullMethodName       = "/syncz.v1.SyncZap/CheckNumbers"
+	SyncZap_ListContacts_FullMethodName       = "/syncz.v1.SyncZap/ListContacts"
+	SyncZap_RevokeMessage_FullMethodName      = "/syncz.v1.SyncZap/RevokeMessage"
+	SyncZap_EditMessage_FullMethodName        = "/syncz.v1.SyncZap/EditMessage"
 	SyncZap_CreateGroupEvent_FullMethodName   = "/syncz.v1.SyncZap/CreateGroupEvent"
 	SyncZap_UpdateGroupEvent_FullMethodName   = "/syncz.v1.SyncZap/UpdateGroupEvent"
 	SyncZap_CancelGroupEvent_FullMethodName   = "/syncz.v1.SyncZap/CancelGroupEvent"
@@ -99,6 +102,13 @@ type SyncZapClient interface {
 	// (task 383).
 	SetChatReadState(ctx context.Context, in *SetChatReadStateRequest, opts ...grpc.CallOption) (*SetChatReadStateResponse, error)
 	CheckNumbers(ctx context.Context, in *CheckNumbersRequest, opts ...grpc.CallOption) (*CheckNumbersResponse, error)
+	// ListContacts busca na agenda do WhatsApp da instancia (escopo contacts:read)
+	// -- equivalente gRPC de GET .../contacts.
+	ListContacts(ctx context.Context, in *ListContactsRequest, opts ...grpc.CallOption) (*ListContactsResponse, error)
+	// RevokeMessage apaga para todos; EditMessage troca o texto de uma mensagem
+	// propria -- equivalentes gRPC de POST .../messages/{message_id}/revoke e /edit.
+	RevokeMessage(ctx context.Context, in *RevokeMessageRequest, opts ...grpc.CallOption) (*MessageActionResponse, error)
+	EditMessage(ctx context.Context, in *EditMessageRequest, opts ...grpc.CallOption) (*MessageActionResponse, error)
 	// ── Eventos de grupo (cada um exige escopo proprio) ──
 	// O evento e' o unico mecanismo que produz notificacao LOCAL no aparelho do
 	// titular no horario marcado -- mensagem da propria conta nao gera push.
@@ -393,6 +403,36 @@ func (c *syncZapClient) CheckNumbers(ctx context.Context, in *CheckNumbersReques
 	return out, nil
 }
 
+func (c *syncZapClient) ListContacts(ctx context.Context, in *ListContactsRequest, opts ...grpc.CallOption) (*ListContactsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListContactsResponse)
+	err := c.cc.Invoke(ctx, SyncZap_ListContacts_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *syncZapClient) RevokeMessage(ctx context.Context, in *RevokeMessageRequest, opts ...grpc.CallOption) (*MessageActionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MessageActionResponse)
+	err := c.cc.Invoke(ctx, SyncZap_RevokeMessage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *syncZapClient) EditMessage(ctx context.Context, in *EditMessageRequest, opts ...grpc.CallOption) (*MessageActionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MessageActionResponse)
+	err := c.cc.Invoke(ctx, SyncZap_EditMessage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *syncZapClient) CreateGroupEvent(ctx context.Context, in *CreateGroupEventRequest, opts ...grpc.CallOption) (*GroupEvent, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GroupEvent)
@@ -592,6 +632,13 @@ type SyncZapServer interface {
 	// (task 383).
 	SetChatReadState(context.Context, *SetChatReadStateRequest) (*SetChatReadStateResponse, error)
 	CheckNumbers(context.Context, *CheckNumbersRequest) (*CheckNumbersResponse, error)
+	// ListContacts busca na agenda do WhatsApp da instancia (escopo contacts:read)
+	// -- equivalente gRPC de GET .../contacts.
+	ListContacts(context.Context, *ListContactsRequest) (*ListContactsResponse, error)
+	// RevokeMessage apaga para todos; EditMessage troca o texto de uma mensagem
+	// propria -- equivalentes gRPC de POST .../messages/{message_id}/revoke e /edit.
+	RevokeMessage(context.Context, *RevokeMessageRequest) (*MessageActionResponse, error)
+	EditMessage(context.Context, *EditMessageRequest) (*MessageActionResponse, error)
 	// ── Eventos de grupo (cada um exige escopo proprio) ──
 	// O evento e' o unico mecanismo que produz notificacao LOCAL no aparelho do
 	// titular no horario marcado -- mensagem da propria conta nao gera push.
@@ -700,6 +747,15 @@ func (UnimplementedSyncZapServer) SetChatReadState(context.Context, *SetChatRead
 }
 func (UnimplementedSyncZapServer) CheckNumbers(context.Context, *CheckNumbersRequest) (*CheckNumbersResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CheckNumbers not implemented")
+}
+func (UnimplementedSyncZapServer) ListContacts(context.Context, *ListContactsRequest) (*ListContactsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListContacts not implemented")
+}
+func (UnimplementedSyncZapServer) RevokeMessage(context.Context, *RevokeMessageRequest) (*MessageActionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RevokeMessage not implemented")
+}
+func (UnimplementedSyncZapServer) EditMessage(context.Context, *EditMessageRequest) (*MessageActionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method EditMessage not implemented")
 }
 func (UnimplementedSyncZapServer) CreateGroupEvent(context.Context, *CreateGroupEventRequest) (*GroupEvent, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreateGroupEvent not implemented")
@@ -1148,6 +1204,60 @@ func _SyncZap_CheckNumbers_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _SyncZap_ListContacts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListContactsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SyncZapServer).ListContacts(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SyncZap_ListContacts_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SyncZapServer).ListContacts(ctx, req.(*ListContactsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _SyncZap_RevokeMessage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RevokeMessageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SyncZapServer).RevokeMessage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SyncZap_RevokeMessage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SyncZapServer).RevokeMessage(ctx, req.(*RevokeMessageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _SyncZap_EditMessage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(EditMessageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SyncZapServer).EditMessage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SyncZap_EditMessage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SyncZapServer).EditMessage(ctx, req.(*EditMessageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _SyncZap_CreateGroupEvent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CreateGroupEventRequest)
 	if err := dec(in); err != nil {
@@ -1518,6 +1628,18 @@ var SyncZap_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CheckNumbers",
 			Handler:    _SyncZap_CheckNumbers_Handler,
+		},
+		{
+			MethodName: "ListContacts",
+			Handler:    _SyncZap_ListContacts_Handler,
+		},
+		{
+			MethodName: "RevokeMessage",
+			Handler:    _SyncZap_RevokeMessage_Handler,
+		},
+		{
+			MethodName: "EditMessage",
+			Handler:    _SyncZap_EditMessage_Handler,
 		},
 		{
 			MethodName: "CreateGroupEvent",

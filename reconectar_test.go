@@ -110,29 +110,29 @@ func TestHandlerReconectar_404(t *testing.T) {
 	})
 }
 
-// TestHandlerReconectar_502 (CA-12): erro da API que não é 404 (ex.: 500 ou
-// falha de rede) vira 502 com texto curto, sem vazar o detalhe interno.
-func TestHandlerReconectar_502(t *testing.T) {
+// TestHandlerReconectar_500 (CA-12): erro da API que não é 404 (ex.: 500 ou
+// falha de rede) vira 500 com texto curto, sem vazar o detalhe interno.
+func TestHandlerReconectar_500(t *testing.T) {
 	detalhe := "dial tcp 10.0.0.5:8443: connection refused"
 	cli := &clienteFalso{erro: errors.New(detalhe)}
 	h := syncz.HandlerReconectar(cli, resolverFixo("inst-1"))
 
 	rec := pedir(h, "/x")
-	if rec.Code != http.StatusBadGateway {
-		t.Fatalf("status %d, esperado 502", rec.Code)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status %d, esperado 500", rec.Code)
 	}
 	if strings.Contains(rec.Body.String(), "10.0.0.5") || strings.Contains(rec.Body.String(), "connection refused") {
-		t.Fatalf("502 vazou detalhe interno: %q", rec.Body.String())
+		t.Fatalf("500 vazou detalhe interno: %q", rec.Body.String())
 	}
 	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
 		t.Fatalf("Content-Type = %q, esperado texto simples", ct)
 	}
 }
 
-// TestHandlerReconectar_502LogaCausaSemSegredo: o 502 grava UMA linha de erro
+// TestHandlerReconectar_500LogaCausaSemSegredo: o 500 grava UMA linha de erro
 // com método, caminho sem query, instância e causa; token, Bearer, senha e
 // userinfo de URL que vierem na causa saem mascarados do log.
-func TestHandlerReconectar_502LogaCausaSemSegredo(t *testing.T) {
+func TestHandlerReconectar_500LogaCausaSemSegredo(t *testing.T) {
 	var buf bytes.Buffer
 	antigo := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
@@ -145,8 +145,8 @@ func TestHandlerReconectar_502LogaCausaSemSegredo(t *testing.T) {
 	h := syncz.HandlerReconectar(cli, resolverFixo("inst-1"))
 
 	rec := pedir(h, "/reconectar?t=inst-1.SIGSEGREDO")
-	if rec.Code != http.StatusBadGateway {
-		t.Fatalf("status %d, esperado 502", rec.Code)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status %d, esperado 500", rec.Code)
 	}
 
 	log := buf.String()
@@ -169,7 +169,7 @@ func TestHandlerReconectar_502LogaCausaSemSegredo(t *testing.T) {
 		}
 	}
 	if strings.Contains(rec.Body.String(), "10.0.0.5") {
-		t.Fatalf("resposta 502 vazou causa: %q", rec.Body.String())
+		t.Fatalf("resposta 500 vazou causa: %q", rec.Body.String())
 	}
 }
 
@@ -222,9 +222,9 @@ func TestHandlerReconectar_ComResolverAssinado(t *testing.T) {
 	}
 }
 
-// O 502 do SDK usa a mesma máscara do servidor: client_secret, token de query,
+// O 500 do SDK usa a mesma máscara do servidor: client_secret, token de query,
 // JSON de segredo e senha de URL não podem sair no log; o resto fica legível.
-func TestHandlerReconectar_502MascaraSegredosDaCausa(t *testing.T) {
+func TestHandlerReconectar_500MascaraSegredosDaCausa(t *testing.T) {
 	var buf bytes.Buffer
 	antigo := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
@@ -249,7 +249,7 @@ func TestHandlerReconectar_502MascaraSegredosDaCausa(t *testing.T) {
 }
 
 // A URL de upload de mídia do whatsmeow leva auth=; a máscara do SDK tem que tirar o valor e deixar author= intacto.
-func TestHandlerReconectar_502MascaraAuthDeMidia(t *testing.T) {
+func TestHandlerReconectar_500MascaraAuthDeMidia(t *testing.T) {
 	var buf bytes.Buffer
 	antigo := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
@@ -272,7 +272,7 @@ func TestHandlerReconectar_502MascaraAuthDeMidia(t *testing.T) {
 
 // Segredo com sufixo no nome (secret_key, api_key_prod, token_acesso) tem que sair
 // mascarado, como já acontece em internal/nucleo/obs. Valores falsos.
-func TestHandlerReconectar_502MascaraSegredoComSufixo(t *testing.T) {
+func TestHandlerReconectar_500MascaraSegredoComSufixo(t *testing.T) {
 	var buf bytes.Buffer
 	antigo := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))

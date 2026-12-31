@@ -85,6 +85,10 @@ exclusivos**; não passar nenhum dá erro (`sdk/go/opcoes.go`).
 O gRPC existe principalmente pelo streaming de eventos (`StreamEvents`) e pelo
 pareamento headless (`StartPairing`).
 
+**Envio recusado x duplicata (tarefa 1403).** `Enviar` e `EnviarMidia` seguem a mesma regra nos dois transportes:
+- Duplicata real (mesma `ChaveIdempotencia`, mesmo conteúdo) devolve `Recibo` com `Duplicada: true` e o id da mensagem original, sem erro.
+- Envio recusado (instância não conectada, `ChaveIdempotencia` usada com outro conteúdo) devolve **erro** `ErrConflito` com a mensagem do servidor, nunca `Recibo` de sucesso. No gRPC, o servidor responde `AlreadyExists` para esses casos; o SDK não trata mais esse código como duplicata.
+
 ### gRPC com TLS (gateway público, desde a v0.1.3)
 
 O gRPC público (staging, D-16.2) chega pelo Traefik na **443 com TLS** e segue
@@ -144,6 +148,7 @@ de inventar um valor.
 | `CriarEnquete` / `ResultadoEnquete` / `EncerrarEnquete` (task 567) | sim (`POST/GET .../polls`, `.../polls/{id}/results`, `.../polls/{id}/close`) | sim (`CreatePoll`/`GetPollResults`/`ClosePoll` existem no proto) | sim | único trio das 7 tasks com RPC gRPC nativo — sem `ErrTransporteNaoSuporta` |
 | `VotarEnquete` (task 178) | sim (`POST .../polls/{id}/vote`, corpo `{"options":[...]}`; lista vazia retira o voto) | sim (`VotePoll`) | sim (guarda o voto e o mostra em `ResultadoEnquete`) | 400 `ErrInvalido`, 404 `ErrNaoEncontrado`, 409 `ErrConflito` |
 | `CriarEventoGrupo` / `AtualizarEventoGrupo` / `ResponderEventoGrupo` / `CancelarEventoGrupo` (task 568) | sim (`POST/PATCH .../group-events`, `.../group-events/{id}/cancel`, `.../group-events/{id}/response`) | sim (`CreateGroupEvent`/`UpdateGroupEvent`/`CancelGroupEvent`/`SendEventResponse` no proto) | sim | também com RPC gRPC nativo, mesmo critério das enquetes |
+| `ListarEventosGrupo` / `ListarEnquetes` (task 1404; interface opcional `ClienteListagensGrupo`, fora de `Cliente` por CA-12) | sim (`GET .../group-events` e `GET .../polls`, paginadas por `next_cursor`; `limit` 0 = 50, máximo 200) | sim (`ListGroupEvents`/`ListPolls` no proto) | sim (mesma ordem do servidor: o mais recente primeiro; o cursor do Dublê é só a posição) | cursor inválido vira a primeira página, como no servidor |
 | `AcompanharEventos` (task 569) | sim — interface `ClienteEventosStream` (`GET /api/v1/events/stream`, SSE) | não tem stream equivalente por asserção de tipo; o gRPC tem RPC próprio de forma diferente (`SyncZap_StreamEventsServer`, filtro por múltiplas instâncias/tipos) | não | descubra o suporte com `if streamer, ok := cli.(syncz.ClienteEventosStream); ok { ... }`; hoje o servidor só faz *catch-up* (despeja o que já tem com `seq >= fromSeq` e fecha) — não é stream ao vivo |
 | `AtualizarEstadoDesejado` (task 570) | sim (`PATCH /api/v1/instances/{id}`) | `ErrTransporteNaoSuporta` | sim | proto não tem `UpdateInstance`/`SetDesiredState` |
 | `AcompanharPareamento` (task 564, pré-existente na `v0.1.x`) | sim — interface `ClientePareamentoStream` (`GET .../pairing/stream`, SSE) | sem RPC de streaming equivalente | não | mesmo padrão de asserção de tipo de `AcompanharEventos`; complementa o polling de `Cliente.EstadoPareamento` |
@@ -224,23 +229,31 @@ handler de link:
 - Conferido em `sdk/go/pareamento_telefone_test.go`, `sdk/go/reconectar_test.go` e `sdk/go/eventos_tipados_test.go`.
 
 A v0.7.0 (tag `sdk/v0.7.0` no `sync-zap`, commit de 24/12/2026) é a maior até agora:
-- `ListarContatos` no REST e no Dublê (com `InjetarContatos` para semear contatos no Dublê). No gRPC devolve `ErrTransporteNaoSuporta`.
-- `ApagarMensagem` e `EditarMensagem` no REST, com os tipos `EntradaApagarMensagem`, `EntradaEditarMensagem` e `ResultadoAcaoMensagem`. No gRPC devolvem `ErrTransporteNaoSuporta`.
+- `ListarContatos` no REST e no Dublê (com `InjetarContatos` para semear contatos no Dublê). No gRPC usa a rpc `ListContacts`.
+- `ApagarMensagem` e `EditarMensagem` no REST, com os tipos `EntradaApagarMensagem`, `EntradaEditarMensagem` e `ResultadoAcaoMensagem`. No gRPC usam as rpcs `RevokeMessage` e `EditMessage`.
 - Erros de rede do SDK deixam de levar a URL: só `esquema://host` aparece na mensagem (`erroDeTransporte`).
-- `HandlerReconectar` grava a causa do 502 no log sem vazar segredo, e o log do whatsmeow passa pelo logger do projeto com `auth=` mascarado.
+- `HandlerReconectar` grava a causa do erro no log sem vazar segredo, e o log do whatsmeow passa pelo logger do projeto com `auth=` mascarado.
 - Dependências: Go 1.27.5 e `golang.org/x/net` v0.64.0, para o `govulncheck` ficar limpo.
 - Conferido em `sdk/go/contatos_test.go`, `sdk/go/mensagem_apagar_test.go`, `sdk/go/erro_transporte_test.go` e `sdk/go/reconectar_test.go`.
 
-**Publicação da v0.7.0:** a tag `sdk/v0.7.0` existe no `sync-zap`, mas a v0.7.0 **não foi publicada** em `hub-now/syncz-go`.
-Lá, a última tag é a `v0.6.0`, e o proxy do Go responde 404 para `v0.7.0`. Quem quer a v0.7.0 hoje precisa esperar a
-publicação ou pinar a v0.6.0. Não se usa `go get ...@v0.7.0` enquanto isso não acontecer.
+**Publicação da v0.7.0:** publicada em `hub-now/syncz-go` em 28/12/2026, sem force push, a partir do commit `476b693`
+da `main` do `sync-zap`. O conteúdo publicado é o dessa `main`: além do que está na tag `sdk/v0.7.0`, leva o mascaramento
+de segredo no log (#102) e a correção que impede a URL que não parseia de aparecer no erro (#122).
 
-Próxima versão (tarefa 160, spec `empresa-sem-webhook`; ainda sem tag): mudança **aditiva**, nenhum método existente muda.
+A v0.8.0 (tag `sdk/v0.8.0` no `sync-zap`) é mudança **aditiva**, nenhum método existente muda, com estas entradas:
+- Envio recusado não vira duplicata com sucesso (tarefa 1403), e as listagens de eventos de grupo e enquetes (`ListarEventosGrupo`, `ListarEnquetes`, tarefa 1404), fora da interface `Cliente` pela interface opcional `ClienteListagensGrupo`.
+- `ConsultarEventos` (tarefa 160, spec `empresa-sem-webhook`): mudança aditiva, nenhum método existente muda.
 `Cliente` ganha `ConsultarEventos` (eventos de todas as instâncias da empresa por `GET /api/v1/events/stream` sem
 `instance_id`, janela `Desde` ou cursor `Apos`, lote de 1000, `Cursor` = a linha `id:` do SSE) e os métodos do webhook da
 empresa pela chave: `DefinirWebhook`, `ConsultarWebhook`, `ApagarWebhook`, `TestarWebhook` e `RotacionarSegredoWebhook`
 (`/api/v1/webhook*`). Só REST; no gRPC devolvem `ErrTransporteNaoSuporta`. O Dublê ganha `InjetarEventoEmpresa` e guarda o
 webhook em memória. Quem implementa `Cliente` por conta própria (mock) precisa dos 6 métodos novos.
+
+Também na v0.8.0 (tarefa 1412): **muda o status de erro do `HandlerReconectar`**. Erro da API que
+não é 404 passa a responder **500** (até a v0.7.0 era 502), com a mesma mensagem e o mesmo log sem segredo. O motivo é o
+Cloudflare na frente do staging, que troca o corpo de toda resposta 502/504 pela página HTML dele, e o tenant perdia a
+mensagem. Quem trata o 502 desse handler (alerta, retry, teste) precisa passar a tratar o 500. Conferido em
+`sdk/go/reconectar_test.go`; o guarda `tests/arch/resposta_sem_502_504_test.go` reprova 502/504 novo no código.
 
 O fluxo, disparado por uma tag `sdk/vX.Y.Z` neste repositório:
 
@@ -264,9 +277,10 @@ scripts/publish-sdk.sh:
 cliente:  go get github.com/hub-now/syncz-go@v0.4.1
 ```
 
-Requisitos do job: o secret `SDK_PUBLISH_TOKEN` (um PAT com escrita no
-repositório público — o `GITHUB_TOKEN` padrão só alcança este repositório). PAT
-fine-grained vale para UM dono: o de `quanturisai-ai` não escreve em `hub-now/syncz-go`.
+Requisito do job: o secret `SDK_DEPLOY_KEY`, a parte privada de uma deploy key com escrita cadastrada só em
+`hub-now/syncz-go` (o `GITHUB_TOKEN` padrão só alcança este repositório). Ela não depende de token pessoal de ninguém.
+O workflow carrega a chave no `ssh-agent`, sem gravá-la em disco, e confere a chave do servidor do GitHub. Até a v0.7.0 o
+job usava o `SDK_PUBLISH_TOKEN` (PAT).
 
 Ninguém edita o repositório público à mão: o próximo espelho sobrescreve. É
 artefato, não fonte. Bug ou pedido de capacidade se abre no gateway.

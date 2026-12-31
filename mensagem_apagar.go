@@ -1,8 +1,8 @@
 package syncz
 
 // mensagem_apagar.go: ApagarMensagem e EditarMensagem (spec apagar-ou-editar-mensagem, R-24). No REST vão por
-// POST /api/v1/instances/{id}/chats/{jid}/messages/{message_id}/revoke e .../edit; no gRPC ainda não há rpc e os
-// métodos devolvem ErrTransporteNaoSuporta; no Dublê validam a entrada e a instância. As recusas do servidor chegam
+// POST /api/v1/instances/{id}/chats/{jid}/messages/{message_id}/revoke e .../edit; no gRPC pelas rpcs RevokeMessage e
+// EditMessage; no Dublê validam a entrada e a instância. As recusas do servidor chegam
 // como ErrConflito (so_a_propria_mensagem, prazo vencido, so_texto_edita, whatsapp_recusou), ErrNaoEncontrado (a
 // mensagem não é desta instância) e ErrSemPermissao (Portão). Quem decide editar quando apagar falha é quem chama.
 
@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	synczv1 "github.com/hub-now/syncz-go/synczv1"
 )
 
 // EntradaApagarMensagem identifica a mensagem pelo id do WhatsApp (o do envio ou o do message.received) e a conversa.
@@ -88,14 +90,47 @@ func (c *clienteREST) EditarMensagem(ctx context.Context, e EntradaEditarMensage
 	return resultadoDaMensagem(resp, resposta)
 }
 
-// ApagarMensagem (gRPC): o .proto ainda não tem a rpc RevokeMessage.
-func (c *clienteGRPC) ApagarMensagem(_ context.Context, _ EntradaApagarMensagem) (ResultadoAcaoMensagem, error) {
-	return ResultadoAcaoMensagem{}, novoErroAPI(ErrTransporteNaoSuporta, "ApagarMensagem: use o transporte REST")
+// ApagarMensagem (gRPC) apaga a mensagem para todos pela rpc RevokeMessage.
+func (c *clienteGRPC) ApagarMensagem(ctx context.Context, e EntradaApagarMensagem) (ResultadoAcaoMensagem, error) {
+	if err := validarAlvoMensagem(e.InstanciaID, e.ChatJID, e.MensagemID); err != nil {
+		return ResultadoAcaoMensagem{}, err
+	}
+	ctx, cancel := c.comPrazo(ctx)
+	defer cancel()
+
+	wait, timeoutMs := e.protoWait()
+	resp, err := c.cli.RevokeMessage(ctx, &synczv1.RevokeMessageRequest{
+		InstanceId: e.InstanciaID, ChatJid: e.ChatJID, MessageId: e.MensagemID, Wait: wait, WaitTimeoutMs: timeoutMs,
+	})
+	if err != nil {
+		return ResultadoAcaoMensagem{}, mapearErroGRPC(err)
+	}
+	return resultadoDoProto(resp), nil
 }
 
-// EditarMensagem (gRPC): o .proto ainda não tem a rpc EditMessage.
-func (c *clienteGRPC) EditarMensagem(_ context.Context, _ EntradaEditarMensagem) (ResultadoAcaoMensagem, error) {
-	return ResultadoAcaoMensagem{}, novoErroAPI(ErrTransporteNaoSuporta, "EditarMensagem: use o transporte REST")
+// EditarMensagem (gRPC) troca o texto da mensagem pela rpc EditMessage.
+func (c *clienteGRPC) EditarMensagem(ctx context.Context, e EntradaEditarMensagem) (ResultadoAcaoMensagem, error) {
+	if err := validarEdicao(e); err != nil {
+		return ResultadoAcaoMensagem{}, err
+	}
+	ctx, cancel := c.comPrazo(ctx)
+	defer cancel()
+
+	wait, timeoutMs := e.protoWait()
+	resp, err := c.cli.EditMessage(ctx, &synczv1.EditMessageRequest{
+		InstanceId: e.InstanciaID, ChatJid: e.ChatJID, MessageId: e.MensagemID, Text: e.Texto, Wait: wait, WaitTimeoutMs: timeoutMs,
+	})
+	if err != nil {
+		return ResultadoAcaoMensagem{}, mapearErroGRPC(err)
+	}
+	return resultadoDoProto(resp), nil
+}
+
+func resultadoDoProto(r *synczv1.MessageActionResponse) ResultadoAcaoMensagem {
+	return ResultadoAcaoMensagem{
+		MensagemID: r.GetMessageId(), ChatJID: r.GetChatJid(), Acao: r.GetAction(),
+		Aceita: r.GetStatus() == "accepted", OperacaoID: r.GetOpId(),
+	}
 }
 
 // ApagarMensagem (Dublê) valida a entrada e a instância e responde como o servidor.

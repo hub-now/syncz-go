@@ -2,8 +2,7 @@ package syncz
 
 // contatos.go: ListarContatos, a agenda do WhatsApp da instância (spec contatos-da-instancia, R-23). Exige o escopo
 // contacts:read no contrato aceito pelo titular: sem ele, ErrSemPermissao (403 escopo_negado). No REST vai por
-// GET /api/v1/instances/{id}/contacts; no gRPC ainda não há rpc e o método devolve ErrTransporteNaoSuporta; no Dublê a
-// agenda vem de InjetarContatos.
+// GET /api/v1/instances/{id}/contacts; no gRPC pela rpc ListContacts; no Dublê a agenda vem de InjetarContatos.
 
 import (
 	"context"
@@ -15,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	synczv1 "github.com/hub-now/syncz-go/synczv1"
 )
 
 // EntradaListarContatos: Busca casa o nome (sem caixa e acento) ou os dígitos do número, até 100 caracteres (vazia =
@@ -70,9 +71,20 @@ func (c *clienteREST) ListarContatos(ctx context.Context, e EntradaListarContato
 	return out, nil
 }
 
-// ListarContatos (gRPC): o .proto ainda não tem a rpc ListContacts.
-func (c *clienteGRPC) ListarContatos(_ context.Context, _ EntradaListarContatos) ([]Contato, error) {
-	return nil, novoErroAPI(ErrTransporteNaoSuporta, "ListarContatos: use o transporte REST")
+// ListarContatos (gRPC) busca na agenda pela rpc ListContacts.
+func (c *clienteGRPC) ListarContatos(ctx context.Context, e EntradaListarContatos) ([]Contato, error) {
+	ctx, cancel := c.comPrazo(ctx)
+	defer cancel()
+
+	resp, err := c.cli.ListContacts(ctx, &synczv1.ListContactsRequest{InstanceId: e.InstanciaID, Q: e.Busca, Limit: int32(e.Limite)})
+	if err != nil {
+		return nil, mapearErroGRPC(err)
+	}
+	out := make([]Contato, len(resp.GetContacts()))
+	for i, r := range resp.GetContacts() {
+		out[i] = Contato{JID: r.GetJid(), Telefone: r.GetPhone(), Nome: r.GetName(), NomePerfil: r.GetPushName(), NomeComercial: r.GetBusinessName()}
+	}
+	return out, nil
 }
 
 // InjetarContatos (Dublê) troca a agenda da instância que ListarContatos lê.

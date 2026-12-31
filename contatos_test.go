@@ -1,6 +1,6 @@
 package syncz_test
 
-// CA-07 (contatos-da-instancia): ListarContatos no REST, no gRPC (ainda sem rpc) e no Dublê, com erros tipados.
+// CA-07 (contatos-da-instancia): ListarContatos no REST, no gRPC (grpc_contatos_mensagem_test.go) e no Dublê, com erros tipados.
 
 import (
 	"context"
@@ -48,13 +48,6 @@ func TestListarContatos_REST(t *testing.T) {
 	}
 	if _, err := cli.ListarContatos(context.Background(), syncz.EntradaListarContatos{InstanciaID: "inst-sem-escopo"}); !errors.Is(err, syncz.ErrSemPermissao) {
 		t.Fatalf("sem escopo: quer ErrSemPermissao, veio %v", err)
-	}
-}
-
-func TestListarContatos_GRPCAindaSemRPC(t *testing.T) {
-	grpc := syncz.NovoClienteGRPCComConn(nil, func() error { return nil })
-	if _, err := grpc.ListarContatos(context.Background(), syncz.EntradaListarContatos{InstanciaID: "i"}); !errors.Is(err, syncz.ErrTransporteNaoSuporta) {
-		t.Fatalf("gRPC: quer ErrTransporteNaoSuporta, veio %v", err)
 	}
 }
 

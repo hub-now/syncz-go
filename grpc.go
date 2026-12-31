@@ -10,11 +10,9 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
-	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/structpb"
 
 	synczv1 "github.com/hub-now/syncz-go/synczv1"
@@ -369,9 +367,8 @@ func (c *clienteGRPC) Enviar(ctx context.Context, e EntradaEnvio) (Recibo, error
 		IdempotencyKey: e.ChaveIdempotencia,
 	})
 	if err != nil {
-		if st, ok := status.FromError(err); ok && st.Code() == codes.AlreadyExists {
-			return Recibo{MensagemID: st.Message(), Status: "duplicate", Duplicada: true}, nil
-		}
+		// AlreadyExists é recusa do servidor (instância não conectada, idempotency_key com outro conteúdo): vira
+		// ErrConflito com a mensagem. Duplicata real volta como sucesso com status "duplicate" (tarefa 1403).
 		return Recibo{}, mapearErroGRPC(err)
 	}
 
@@ -429,9 +426,6 @@ func (c *clienteGRPC) EnviarMidia(ctx context.Context, e EntradaEnvioMidia) (Rec
 
 	resp, err := stream.CloseAndRecv()
 	if err != nil {
-		if st, ok := status.FromError(err); ok && st.Code() == codes.AlreadyExists {
-			return Recibo{MensagemID: st.Message(), Status: "duplicate", Duplicada: true}, nil
-		}
 		return Recibo{}, mapearErroGRPC(err)
 	}
 

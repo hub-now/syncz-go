@@ -23,7 +23,7 @@ var errTokenReconexao = errors.New("syncz: token de reconexao invalido")
 // HandlerReconectar (task 192, CA-12) é o link longo do tenant: a cada
 // requisição gera um link de reconexão novo (10 min) na API e responde 302 para
 // ele. Instância inexistente (resolver falho, vazio ou 404 da API) → 404; outro
-// erro da API → 502. Não guarda nada em cache: cada clique gera um link.
+// erro da API → 500. Não guarda nada em cache: cada clique gera um link.
 func HandlerReconectar(cli Cliente, resolver func(*http.Request) (instanciaID string, err error)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		instanciaID, err := resolver(r)
@@ -39,7 +39,7 @@ func HandlerReconectar(cli Cliente, resolver func(*http.Request) (instanciaID st
 				return
 			}
 			logErroReconexao(r, instanciaID, err)
-			http.Error(w, "nao foi possivel gerar o link de reconexao", http.StatusBadGateway)
+			http.Error(w, "nao foi possivel gerar o link de reconexao", http.StatusInternalServerError)
 			return
 		}
 
@@ -52,7 +52,7 @@ func HandlerReconectar(cli Cliente, resolver func(*http.Request) (instanciaID st
 const tamanhoMaxCausa = 500
 
 // logErroReconexao grava UMA linha de erro (log/slog da biblioteca padrão) com
-// a causa do 502. O caminho vai sem query: o token do link longo vai em `?t=`.
+// a causa do 500. O caminho vai sem query: o token do link longo vai em `?t=`.
 func logErroReconexao(r *http.Request, instanciaID string, causa error) {
 	texto := mascararSegredos(causa.Error())
 	if len(texto) > tamanhoMaxCausa {
